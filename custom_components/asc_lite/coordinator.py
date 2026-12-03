@@ -314,14 +314,6 @@ class ASCLiteCoordinator:
             for item in self.config.covers
             if item.presence_managed
         }
-        presence_decision = evaluate_presence_rule(
-            cover_id,
-            snapshot,
-            presence_entity_id=self.config.presence_entity_id,
-            forced_open_cover_ids=forced_open_ids,
-        )
-        if presence_decision is not None:
-            return presence_decision
 
         astro_decision = evaluate_astro_rule(
             cover_id,
@@ -341,6 +333,15 @@ class ASCLiteCoordinator:
         )
         if astro_decision is not None:
             return astro_decision
+
+        presence_decision = evaluate_presence_rule(
+            cover_id,
+            snapshot,
+            presence_entity_id=self.config.presence_entity_id,
+            forced_open_cover_ids=forced_open_ids,
+        )
+        if presence_decision is not None:
+            return presence_decision
 
         lux_entity_id = _resolve_lux_entity_id(self.config, cover_id)
         if lux_entity_id:

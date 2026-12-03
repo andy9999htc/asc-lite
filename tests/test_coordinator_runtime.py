@@ -332,3 +332,49 @@ def test_coordinator_forwards_weekend_morning_time_per_cover(asyncio_run, monkey
         ("cover.rollladen_wohnzimmer", "08:00"),
         ("cover.rollladen_amelie_fenster", "09:00"),
     }
+
+
+def test_astro_evening_close_precedes_presence_away(asyncio_run, monkeypatch) -> None:
+    def _fake_astro(*args, **kwargs):  # type: ignore[no-untyped-def]
+        return Decision(
+            rule_id="R-ASTRO-001",
+            reason_code="ASTRO_EVENING_CLOSE",
+            target_position=0,
+        )
+
+    monkeypatch.setattr("custom_components.asc_lite.coordinator.evaluate_astro_rule", _fake_astro)
+
+    coordinator = ASCLiteCoordinator(
+        hass=FakeHass(
+            {
+                "input_boolean.asc_auto_enabled": FakeState("on", {}),
+                "input_boolean.asc_presence_dummy": FakeState("away", {}),
+                "input_boolean.asc_party_mode": FakeState("off", {}),
+                "sensor.outdoor_temp": FakeState("22", {}),
+                "sensor.lux_wz": FakeState("100", {}),
+                "sensor.lux_ez": FakeState("100", {}),
+                "sun.sun": FakeState(
+                    "below_horizon",
+                    {
+                        "elevation": -8,
+                        "azimuth": 270,
+                        "next_rising": "2026-10-14T07:44:00+02:00",
+                        "next_setting": "2026-10-13T18:36:00+02:00",
+                    },
+                ),
+                "cover.rollladen_terrasse": FakeState("open", {"current_position": 100}),
+                "cover.rollladen_wohnzimmer": FakeState("open", {"current_position": 100}),
+                "cover.rollladen_amelie_fenster": FakeState("open", {"current_position": 100}),
+            }
+        ),
+        entry=FakeEntry("entry-evening-away"),
+        config=_config(),
+        logger=__import__("logging").getLogger("asc_lite.test"),
+    )
+
+    asyncio_run(coordinator.async_evaluate_once(trigger="unit"))
+
+    result = coordinator.last_decisions["cover.rollladen_amelie_fenster"]
+    assert result.rule_id == "R-ASTRO-001"
+    assert result.reason_code == "ASTRO_EVENING_CLOSE"
+    assert result.result == "executed"

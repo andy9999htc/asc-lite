@@ -11,6 +11,12 @@ ASC-lite is a focused Home Assistant integration that implements the required su
 
 ## Changelog
 
+### v0.6.19
+
+- Fixed rule priority for presence-managed covers: Astro evening-close now wins over the presence-away forced-open decision inside the sunset grace window.
+- Preserved presence-away forced-open behavior outside Astro decision windows and kept the morning presence-home blocker unchanged.
+- Added coordinator regression coverage for `R-ASTRO-001` precedence over `R-PRES-002` when presence is away.
+
 ### v0.6.18
 
 - Replaced hardcoded kids/bedroom suffix detection with explicit per-cover config flag `presence_managed` for presence-away forced-open and morning-open blocking.

@@ -9,15 +9,18 @@ This contract defines all Home Assistant entities required for ASC-lite MVP, inc
 
 ## 2) Global Rules
 
+| Topic | Rule |
+| --- | --- |
 | Entity IDs | No hardcoded HA entity IDs in source code. All entity bindings are configured through integration options/config flow. |
 | Position semantics | All shutters use the same direction: `0=open`, `10/100=closed`. |
 | Position scale | 6 shutters use 0..100; 3 Esszimmer shutters use 0..10. Normalize internally to 0..100 for decision logic and denormalize per device on command dispatch. |
 | Manual block scope | Manual block suppresses shading/comfort auto actions only; it does not suppress evening-down actions for any shutter or safety/window protection actions. |
 | Global auto policy | If `auto_enabled` is off, all auto actions (astro, presence, lux, etc.) are suppressed; manual actions remain possible. |
-| Topic | Rule |
-| --- | --- |
-| Config key | Type | Allowed values | Required | Fallback if missing |
 | Timezone | Use HA local timezone for all time-window comparisons. |
+
+test
+| Config key | Type | Allowed values | Required | Fallback if missing |
+| --- | --- | --- | --- | --- |
 | `sun_entity_id` | sun | HA sun states/attributes | yes | Disable astro moves and log `astro_source_missing`. |
 | `presence_entity_id` | binary_sensor or sensor | configurable | yes | Treat as `home` and log `presence_missing`. |
 | `presence_home_values` | list[str] | configurable | yes | Defaults: `home`, `on`, `present`. |
@@ -29,8 +32,10 @@ This contract defines all Home Assistant entities required for ASC-lite MVP, inc
 | `party_mode_entity_id` | input_boolean | `on`/`off` | yes | Default `off`. |
 | `sun.sun` | sun | HA sun states/attributes | yes | Disable astro moves and log `astro_source_missing`. |
 | `binary_sensor.resident_home` | binary_sensor | `on`/`off` | yes | Treat as `home` and log `presence_missing`. |
-| Cover | Config key (`cover_entity_id`) | Native scale | Open pos | Closed pos | Ventilate pos | Shading pos | Time up early | Time up late | Time down early | Time down late |
 | `sensor.lux_wz` | sensor | float lux | should | Disable lux-driven shading for WZ group. |
+
+| Cover | Config key (`cover_entity_id`) | Native scale | Open pos | Closed pos | Ventilate pos | Shading pos | Time up early | Time up late | Time down early | Time down late |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Rollladen_Wohnzimmer | configured | 0..100 | 0 | 80 | 70 | 35 | 06:15 | 09:00 | 16:30 | 22:00 |
 | Rollladen_Terrasse | configured | 0..100 | 0 | 80 | 55 | 35 (not used in MVP shading) | 06:15 | 09:00 | 16:30 | 22:15 |
 | Rollladen_Amelie_Fenster | configured | 0..100 | 0 | 99 | 60 | 60 | 07:45 | 09:30 | 16:30 | 22:00 |
@@ -40,17 +45,23 @@ This contract defines all Home Assistant entities required for ASC-lite MVP, inc
 | Rollladen_EZ_links | configured | 0..10 | 0 | 10 | 7 | 6 | 05:58 | 09:30 | 16:30 | 22:00 |
 | Rollladen_EZ_mitte | configured | 0..10 | 0 | 9 | 7 | 6 | 05:58 | 09:30 | 16:30 | 22:00 |
 | Rollladen_EZ_rechts | configured | 0..10 | 0 | 9 | 7 | 7 | 05:58 | 09:30 | 16:30 | 22:00 |
+
+| Cover | Config key (`cover_entity_id`) | Open pos | Closed pos | Ventilate pos | Shading pos | Time up early | Time up late | Time down early | Time down late |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Rollladen_Wohnzimmer | `cover.rollladen_wohnzimmer` | 0 | 80 | 70 | 35 | 06:15 | 09:00 | 16:30 | 22:00 |
 | Rollladen_Terrasse | `cover.rollladen_terrasse` | 0 | 80 | 55 | 35 | 06:15 | 09:00 | 16:30 | 22:15 |
+| Rollladen_Amelie_Fenster | `cover.rollladen_amelie_fenster` | 0 | 99 | 60 | 60 | 07:45 | 09:30 | 16:30 | 22:00 |
+| Rollladen_Amelie_Tuer | `cover.rollladen_amelie_tuer` |0 | 99 | 55 | 55 | 07:45 | 09:30 | 16:30 | 22:00 |
+| Rollladen_Schlafzimmer_Fenster | `cover.rollladen_schlafzimmer_fenster` | 0 | 99 | 60 | 60 | 08:30 | 09:30 | 16:30 | 22:00 |
+| Rollladen_Schlafzimmer_Tuer | `cover.rollladen_schlafzimmer_tuer` | 0 | 99 | 35 | 55 | 08:30 | 09:30 | 16:30 | 22:00 |
+| Rollladen_EZ_links | `cover.rollladen_ez_links` | 0 | 10 | 7 | 6 | 05:58 | 09:30 | 16:30 | 22:00 |
+| Rollladen_EZ_mitte | `cover.rollladen_ez_mitte` | 0 | 9 | 7 | 6 | 05:58 | 09:30 | 16:30 | 22:00 |
+| Rollladen_EZ_rechts | `cover.rollladen_ez_rechts` | 0 | 9 | 7 | 7 | 05:58 | 09:30 | 16:30 | 22:00 |
 Notes:
 - All cover IDs are provided by config flow/options and can be changed without code changes.
 - Inversion is global only: `invert_positions_global` (bool) applies to all shutters equally.
 - No per-cover inversion switch in MVP.
-| Rollladen_Schlafzimmer_Fenster | `cover.rollladen_schlafzimmer_fenster` | 0 | 99 | 60 | 60 | 08:30 | 09:30 | 16:30 | 22:00 |
-| Rollladen_Schlafzimmer_Tuer | `cover.rollladen_schlafzimmer_tuer` | 0 | 99 | 35 | 55 | 08:30 | 09:30 | 16:30 | 22:00 |
 | Group | Members | Lux sensor | Presence gating |
-| Rollladen_EZ_mitte | `cover.rollladen_ez_mitte` | 0 | 9 | 7 | 6 | 05:58 | 09:30 | 16:30 | 22:00 |
-| Rollladen_EZ_rechts | `cover.rollladen_ez_rechts` | 0 | 9 | 7 | 7 | 05:58 | 09:30 | 16:30 | 22:00 |
 
 Notes:
 
