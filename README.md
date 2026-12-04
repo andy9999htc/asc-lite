@@ -11,6 +11,11 @@ ASC-lite is a focused Home Assistant integration that implements the required su
 
 ## Changelog
 
+### v0.6.20
+
+- Added the root `hacs.json` metadata file so HACS can discover and display the ASC Lite integration correctly.
+- Kept the existing manifest and README rendering configuration aligned with HACS.
+
 ### v0.6.19
 
 - Fixed rule priority for presence-managed covers: Astro evening-close now wins over the presence-away forced-open decision inside the sunset grace window.
