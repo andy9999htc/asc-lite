@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..const import DEFAULT_MANUAL_BLOCK_SECONDS
 from ..storage import ManualBlockRecord, restore_manual_block_state
 
 _AUTO_SUPPRESS_ACTIONS = {"shading", "comfort"}
@@ -28,7 +29,7 @@ class ManualBlockManager:
         cover_id: str,
         *,
         now: float,
-        duration_seconds: int = 3600,
+        duration_seconds: int = DEFAULT_MANUAL_BLOCK_SECONDS,
     ) -> ManualBlockRecord:
         """Set a manual override block for a cover.
 

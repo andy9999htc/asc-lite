@@ -36,13 +36,15 @@ def evaluate_party_rule(
         return None
 
     current_position = snapshot.get(cover_id)
-    if current_position is None:
-        current_position = 0
+    try:
+        current_position = int(current_position)
+    except (TypeError, ValueError):
+        current_position = 100
 
     return Decision(
         rule_id=PARTY_RULE_ID,
         reason_code=PARTY_REASON_CODE,
-        target_position=int(current_position),
+        target_position=current_position,
     )
 
 

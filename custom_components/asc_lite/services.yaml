@@ -1,9 +1,11 @@
 set_manual_block:
   name: Set manual block
   description: >-
-    Temporarily suppresses shading and comfort automation for the selected cover while
-    leaving evening-down and safety/window rules active. This is intended for pilot
-    testing and manual override validation.
+    Starts or restarts a manual timer for the selected cover, suppressing normal
+    movements including shading and presence-away opening. Eligible morning and evening
+    Astro actions can bypass it. After night-time intervention, normal movements also
+    wait for the individual morning anchor and daylight; the timer may last longer.
+    Manual state is not restored after an integration reload or Home Assistant restart.
   fields:
     entity_id:
       required: true
@@ -14,8 +16,8 @@ set_manual_block:
           domain: cover
     duration:
       required: false
-      example: 3600
-      default: 3600
+      description: Duration in seconds; if omitted, the configured manual block duration is used.
+      example: 10800
       selector:
         number:
           min: 0
@@ -31,7 +33,7 @@ set_manual_block:
 
 clear_manual_block:
   name: Clear manual block
-  description: Removes the active manual block for the selected cover.
+  description: Clears the selected cover's manual timer and additional day/night suppression.
   fields:
     entity_id:
       required: true
@@ -44,8 +46,8 @@ clear_manual_block:
 set_party_mode:
   name: Set party mode
   description: >-
-    Enables or disables party mode for the terrace. Party mode suppresses terrace
-    evening-down behavior only and does not affect other shutters or safety rules.
+    Enables or disables party mode. While active, the party hold suppresses automatic
+    movements for terrace covers; other covers are not affected by the party hold.
   fields:
     enabled:
       required: true
@@ -56,8 +58,7 @@ set_party_mode:
 set_auto_enabled:
   name: Set auto enabled
   description: >-
-    Enables or disables automatic ASC processing for the selected cover or the whole
-    integration. This is primarily used during pilot acceptance tests.
+    Enables or disables automatic ASC processing using the configured helper.
   fields:
     entity_id:
       required: true

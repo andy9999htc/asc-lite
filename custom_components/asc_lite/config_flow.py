@@ -58,7 +58,7 @@ OPTIONAL_ENTITY_KEYS: tuple[str, ...] = (
 class ASCLiteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle initial setup for ASC Lite."""
 
-    VERSION = 1
+    VERSION = 2
 
     @staticmethod
     def async_get_options_flow(

@@ -18,7 +18,7 @@ except ModuleNotFoundError:  # pragma: no cover - enables standalone local tests
     HomeAssistant = Any  # type: ignore[assignment]
     ServiceCall = Any  # type: ignore[assignment]
 
-from .const import DOMAIN, LOGGER_NAME
+from .const import CONF_MANUAL_BLOCK_SECONDS, DEFAULT_MANUAL_BLOCK_SECONDS, DOMAIN, LOGGER_NAME
 from .coordinator import ASCLiteCoordinator
 from .models import build_runtime_config
 
@@ -44,6 +44,28 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     YAML setup is intentionally a no-op for MVP because configuration is handled
     through config entries only.
     """
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate the effective legacy manual-block default once, before setup."""
+    if entry.version > 2:
+        return False
+    if entry.version == 2:
+        return True
+
+    data = dict(entry.data)
+    options = dict(entry.options)
+    updates: dict[str, Any] = {"version": 2}
+    if CONF_MANUAL_BLOCK_SECONDS in options:
+        if options[CONF_MANUAL_BLOCK_SECONDS] == 3600:
+            options[CONF_MANUAL_BLOCK_SECONDS] = DEFAULT_MANUAL_BLOCK_SECONDS
+            updates["options"] = options
+    elif data.get(CONF_MANUAL_BLOCK_SECONDS) == 3600:
+        data[CONF_MANUAL_BLOCK_SECONDS] = DEFAULT_MANUAL_BLOCK_SECONDS
+        updates["data"] = data
+
+    hass.config_entries.async_update_entry(entry, **updates)
     return True
 
 

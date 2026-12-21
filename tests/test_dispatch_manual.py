@@ -80,3 +80,10 @@ def test_manual_block_restores_expired_state() -> None:
 
     assert restored["cover.kitchen"].active is False
     assert restored["cover.kitchen"].expires_at == 300.0
+
+
+def test_manual_block_default_uses_three_hours() -> None:
+    manager = ManualBlockManager()
+    record = manager.mark_manual_move("cover.kitchen", now=100.0)
+
+    assert record.expires_at == 10900.0

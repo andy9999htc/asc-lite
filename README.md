@@ -11,6 +11,14 @@ ASC-lite is a focused Home Assistant integration that implements the required su
 
 ## Changelog
 
+### v0.6.21
+
+- Added event-based manual movement detection for configured covers, with a 60-second expected-movement window for ASC-issued commands and per-cover manual blocking.
+- Increased the default manual-block duration to three hours and added a one-time migration of existing 3600-second settings.
+- Made eligible Astro open/close actions take precedence over manual blocks, with per-cover night suppression and daytime resumption after manual movement.
+- Added manual-block diagnostics and regression coverage for migration, event handling, Astro precedence, and night/day behavior.
+- Corrected the manual-block engine default and the party-mode fallback for unknown cover positions.
+
 ### v0.6.20
 
 - Added the root `hacs.json` metadata file so HACS can discover and display the ASC Lite integration correctly.
@@ -148,7 +156,7 @@ ASC-lite is a focused Home Assistant integration that implements the required su
 
 - Completed M2 command dispatch and manual-block milestone.
 - Added deduplicating dispatch logic for cover target commands.
-- Added manual override detection and expiry handling for auto-suppression rules.
+- Added manual-block handling and expiry for auto-suppression rules. Automatic event-based detection was added later; see the current behavior below.
 - Added diagnostic sensor and switch helpers for rule decisions and manual-block state.
 - Extended standalone validation with M1/M2 dry-run examples and local regression coverage.
 
@@ -181,17 +189,39 @@ ASC-lite is a focused Home Assistant integration that implements the required su
 
 ## Rule behavior (current)
 
+The behavior below describes the current working tree, not necessarily an installed release.
+
 - Morning open (`R-ASTRO-002`) and evening close (`R-ASTRO-001`) are time-window based must-rules.
 - Morning open uses sunrise on weekdays: from `sun.next_dawn` until `sun.next_dawn + 10 minutes`.
 - Morning open can use per-cover fixed weekend times (`morning_open_weekend_time`) on Saturday/Sunday with the same `+10 minutes` grace window.
 - Evening close is allowed from `sun.next_dusk` until `sun.next_dusk + 10 minutes`.
 - Runtime remains backward-compatible with `sun.next_rising` / `sun.next_setting` snapshots.
-- Astro open/close decisions are executed once per day per cover and per astro rule in runtime.
-- The only functional blockers are:
+- Astro open/close decisions are executed at most once per local day per cover and per astro rule in runtime.
+- Functional blockers include:
   - Presence blocker for covers with `presence_managed=true` in morning open (`presence=home` blocks `R-ASTRO-002`).
   - Party precedence behavior for terrace shutters (handled by `R-PARTY-001` before astro).
+  - Manual blocks suppress normal movements, but not eligible Astro movements; see the per-cover behavior below.
 
-Detailed rule matrix and precedence are documented in `ASC_LITE_DECISION_TABLE.md`.
+The current rule matrix and precedence are documented in `ASC_LITE_DECISION_TABLE.md`.
+
+## Manual override: current behavior
+
+- The configurable duration is global, with a default of **10800 seconds (3 hours)**; each shutter has its own independent block and timer. `asc_lite.set_manual_block` accepts an optional `duration` in seconds; when omitted, it uses the configured duration. Another detected manual movement restarts that shutter's timer. `asc_lite.clear_manual_block` clears that shutter's manual timer and additional day/night suppression; it does not stop a movement already dispatched.
+- Detection uses Home Assistant state events, including a change in `current_position` when the cover state stays `open`, and external open, close, stop or position service calls addressed directly to configured cover entity IDs. Initial, unknown or unavailable states and unrelated attribute changes alone are not manual movements. Area, device or group service targets are not reliably resolved by this listener.
+- An ASC-issued movement has a **60-second expected internal movement window** from dispatch. State reports are compared with the start, target and direction; a state context with a user ID is treated as external. ASC service-call contexts are also used to avoid classifying its own service calls as external. A report is not internal merely because it arrives within the window; unexpected or late reports can be classified as external and logged. The separate dispatch deduplication interval remains **30 seconds**.
+- Recognition has unavoidable limits: some devices report only their final position, so an ongoing physical manual movement cannot be detected before the first corresponding HA event and a competing command may already have been sent. Context fields may be missing or non-distinguishing; a same-direction intervention or ambiguous final report may not be distinguishable from an internal movement. The 60-second window is not proof of origin and cannot guarantee correct classification of slow or delayed reports.
+- While the timer runs, normal automatic movements, including lux shading and presence-away forced open, are suppressed only for the affected shutter. Party hold remains a higher-priority hold, not a movement. Astro morning open and evening close are exceptions to the manual block, but still obey auto-enabled, party, presence where applicable, availability, time windows and the once-per-day guard.
+- After a manual movement at night, or when the timer expires outside the daytime window, normal automatic movements remain suppressed until that shutter's next individual morning Astro time, unless an accepted Astro action changes the gate as described below. This is the configured weekend morning time on weekends when present, otherwise the applicable morning sun anchor. Reaching that time ends the extra night suppression even if presence or party blocks the Astro movement; **a still-running timer remains active**. A missed Astro movement is not replayed later.
+- Normal resumption for affected shutters also requires the sun state `above_horizon`. An individual morning time before sunrise therefore does not open the daytime gate. If usable sun state is missing, `unknown` or `unavailable`, normal resumption remains blocked; Astro eligibility is evaluated separately. This gate applies only after a manual intervention or an explicit manual block, not globally.
+- Either Astro movement can bypass the block and clear that shutter's timer **only after a non-deduplicated Home Assistant service call succeeds**, provided no newer manual intervention occurred during the call. Even at the target, an eligible Astro action attempts a service call, subject to the same dispatch guards. Failure, unavailability, deduplication, the once-per-day guard or party/presence suppression does not clear the block. Service acceptance is not proof that the shutter physically reached its target.
+- If a matching Astro decision is suppressed at dispatch, the coordinator does not fall through to a normal presence or lux action in that evaluation cycle.
+- After an accepted Astro call outside `above_horizon`, an existing manual day/night gate is retained for that shutter: after evening Astro it waits for the next individual morning anchor; after morning Astro it waits for daylight. Thus clearing the timer does not cause uncontrolled normal catch-up movements at night. Without a prior manual gate, this additional restriction is not applied.
+- During an outstanding expected movement, the last commanded target can temporarily serve as the position fallback for rule evaluation, including when the reported position has not caught up. Once the expectation ends or expires, the live position (or an unknown value) is used instead.
+- Timer, night-suppression and expected-movement state are held only in RAM. A Home Assistant restart or integration reload loses them; they are not restored.
+
+### Existing configuration migration
+
+The default change includes a one-time, versioned config-entry migration. An effective stored value of `3600` seconds becomes `10800`, including an explicitly chosen `3600`. Options take precedence over entry data, and only the effective stored setting is changed; other values are preserved. A missing setting uses the new default. After migration, a user can set `3600` again and it will not be migrated on subsequent reloads or restarts. This is a config-entry schema migration, not a release version bump.
 
 ## Current status
 
@@ -206,9 +236,9 @@ Already implemented:
 - B-005 Implement rule priority framework
 - B-006 Build state snapshot layer
 - B-007 Implement dispatcher with dedupe
-- B-008 Implement manual override detection
+- B-008 Manual block mechanics and event-based override detection
 - B-009 Add diagnostics entities
-- B-010 Implement terrace window protection
+- B-010 Terrace window protection was removed; no special terrace window rule remains
 - B-011 Implement party rule (terrace evening down only)
 - B-012 Implement astro open/close rules
 - B-013 Implement presence gating and away forced-open set
@@ -266,7 +296,7 @@ Restart Home Assistant.
    - Party-mode helper entity ID
    - Optional: terrace window, outdoor temperature, lux WZ, lux EZ entity IDs
    - Global invert flag
-   - Manual block duration in seconds
+  - Manual block duration in seconds (default: 10800; configurable globally, applied independently per shutter)
 4. Paste per-cover JSON in the second step.
 
 ### Per-cover JSON format
@@ -373,7 +403,7 @@ $env:ASC_PRESENCE_ENTITY_ID="binary_sensor.resident_home"
 $env:ASC_AUTO_ENABLED_ENTITY_ID="input_boolean.asc_auto_enabled"
 $env:ASC_PARTY_MODE_ENTITY_ID="input_boolean.asc_party_mode"
 $env:ASC_INVERT_POSITIONS_GLOBAL="false"
-$env:ASC_MANUAL_BLOCK_SECONDS="3600"
+$env:ASC_MANUAL_BLOCK_SECONDS="10800"
 $env:ASC_NATIVE_SAMPLE="7"
 $env:ASC_COVERS_JSON='[{"cover_entity_id":"cover.rollladen_ez_mitte","name":"EZ Mitte","scale":10,"azimuth_min":110,"azimuth_max":255,"elevation_min":8,"elevation_max":60,"min_temp_c":18,"lux_enter":380,"lux_exit":300,"hysteresis_enabled":true}]'
 
@@ -423,7 +453,8 @@ See ASC_LITE_IMPLEMENTATION_BACKLOG.md for the full task breakdown and evidence 
 ## Known limitations (current phase)
 
 - Runtime wiring is implemented and covered by local smoke tests, but final evidence still depends on long-running HA pilot observations.
-- Manual-block persistence across Home Assistant restarts is currently memory-scoped in runtime and should be validated/extended during pilot hardening.
+- Manual-block state is memory-scoped and is not restored after a Home Assistant restart or integration reload.
+- Event-based manual detection has the timing and ambiguity limits described above; HA service acceptance does not confirm physical arrival.
 - Weather/safety expansions and advanced external triggers remain outside MVP scope.
 - README reflects the current architecture and backlog status after M5 completion.
 

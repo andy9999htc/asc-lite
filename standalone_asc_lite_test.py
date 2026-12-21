@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from custom_components.asc_lite.const import DEFAULT_MANUAL_BLOCK_SECONDS
 from custom_components.asc_lite.engine.astro import evaluate_astro_rule
 from custom_components.asc_lite.engine.dispatch import DispatchTracker, dispatch_cover_position
 from custom_components.asc_lite.engine.manual import ManualBlockManager
@@ -162,7 +163,7 @@ def build_entry_from_env() -> FakeEntry:
         "lux_wz_entity_id": os.getenv("ASC_LUX_WZ_ENTITY_ID", ""),
         "lux_ez_entity_id": os.getenv("ASC_LUX_EZ_ENTITY_ID", ""),
         "invert_positions_global": _parse_bool("ASC_INVERT_POSITIONS_GLOBAL", False),
-        "manual_block_seconds": _parse_int("ASC_MANUAL_BLOCK_SECONDS", 3600),
+        "manual_block_seconds": _parse_int("ASC_MANUAL_BLOCK_SECONDS", DEFAULT_MANUAL_BLOCK_SECONDS),
         "covers": covers,
     }
 
@@ -277,7 +278,7 @@ def run_m2_samples(cfg: Any) -> None:
     )
     print(
         "- manual block allows evening_down: "
-        f"{manager.should_suppress_auto_action(cfg.covers[0].entity_id, 'evening_down', now=250.0)}"
+        f"{not manager.should_suppress_auto_action(cfg.covers[0].entity_id, 'evening_down', now=250.0)}"
     )
 
 

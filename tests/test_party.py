@@ -46,3 +46,17 @@ def test_party_mode_disabled_allows_normal_processing() -> None:
     )
 
     assert decision is None
+
+
+def test_party_mode_unknown_position_uses_open_fallback() -> None:
+    snapshot = StateSnapshot({"input_boolean.asc_party_mode": True, "cover.terrace": None})
+
+    decision = evaluate_party_rule(
+        "cover.terrace",
+        snapshot,
+        party_mode_entity_id="input_boolean.asc_party_mode",
+        terrace_cover_ids={"cover.terrace"},
+    )
+
+    assert decision is not None
+    assert decision.target_position == 100

@@ -123,31 +123,67 @@ def _is_within_morning_window(
     if morning_open_grace_minutes < 0:
         morning_open_grace_minutes = 0
 
-    weekend_anchor = _resolve_weekend_morning_anchor(
-        current_datetime,
-        morning_open_weekend_time,
+    sunrise_anchor = morning_anchor_for_today(
+        snapshot, sun_entity_id, current_datetime, morning_open_weekend_time
     )
-    if weekend_anchor is not None:
-        cutoff = weekend_anchor + timedelta(minutes=morning_open_grace_minutes)
-        return weekend_anchor <= current_datetime <= cutoff
-
-    next_rising = _read_next_rising(snapshot, sun_entity_id)
-    if next_rising is None:
+    if sunrise_anchor is None:
         return False
 
-    if current_datetime.tzinfo is None and next_rising.tzinfo is not None:
-        current_datetime = current_datetime.replace(tzinfo=next_rising.tzinfo)
-    if current_datetime.tzinfo is not None and next_rising.tzinfo is None:
-        next_rising = next_rising.replace(tzinfo=current_datetime.tzinfo)
-
-    sunrise_anchor = next_rising
-    # After sunrise, HA's next_rising usually points to tomorrow.
-    # If the next rising is far in the future, anchor to the previous day.
-    if (next_rising - current_datetime) > timedelta(hours=12):
-        sunrise_anchor = next_rising - timedelta(days=1)
-
+    current_datetime, sunrise_anchor = _align_timezones(current_datetime, sunrise_anchor)
     cutoff = sunrise_anchor + timedelta(minutes=morning_open_grace_minutes)
     return sunrise_anchor <= current_datetime <= cutoff
+
+
+def _align_timezones(first: datetime, second: datetime) -> tuple[datetime, datetime]:
+    if first.tzinfo is None and second.tzinfo is not None:
+        first = first.replace(tzinfo=second.tzinfo)
+    elif first.tzinfo is not None and second.tzinfo is None:
+        second = second.replace(tzinfo=first.tzinfo)
+    return first, second
+
+
+def morning_anchor_for_today(
+    snapshot: StateSnapshot,
+    sun_entity_id: str,
+    current_datetime: datetime,
+    morning_open_weekend_time: str | None,
+) -> datetime | None:
+    """Use exactly the same morning anchor as the astro decision window."""
+    weekend = _resolve_weekend_morning_anchor(current_datetime, morning_open_weekend_time)
+    if weekend is not None:
+        return weekend
+    rising = _read_next_rising(snapshot, sun_entity_id)
+    if rising is None:
+        return None
+    current_datetime, rising = _align_timezones(current_datetime, rising)
+    return rising - timedelta(days=1) if rising - current_datetime > timedelta(hours=12) else rising
+
+
+def next_morning_anchor(
+    snapshot: StateSnapshot,
+    sun_entity_id: str,
+    after: datetime,
+    morning_open_weekend_time: str | None,
+) -> datetime | None:
+    """Return the next known individual morning anchor, never guessing a sunrise."""
+    rising = _read_next_rising(snapshot, sun_entity_id)
+    if rising is not None:
+        after, rising = _align_timezones(after, rising)
+        rising = rising.astimezone(after.tzinfo) if after.tzinfo is not None else rising
+    for offset in range(3):
+        day = after + timedelta(days=offset)
+        weekend = _resolve_weekend_morning_anchor(day, morning_open_weekend_time)
+        if weekend is not None:
+            candidate = weekend
+        elif rising is not None and rising.date() == day.date():
+            candidate = rising
+        elif offset == 0 and rising is not None and rising.date() > day.date():
+            continue
+        else:
+            return None
+        if candidate > after:
+            return candidate
+    return None
 
 
 def _resolve_weekend_morning_anchor(

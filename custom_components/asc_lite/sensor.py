@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import coordinator as coordinator_module
 from .const import DOMAIN
 
 try:
@@ -137,8 +138,31 @@ class ASCLiteManualBlockSensor(_ASCLiteBaseDiagnosticSensor):
 
     @property
     def native_value(self) -> Any:
-        state = self._coordinator.get_cover_runtime_state(self._cover_id)
-        return bool(str(state.reason_code).upper() == "MANUAL_BLOCK_ACTIVE")
+        attributes = self.extra_state_attributes
+        return attributes["timer_active"] or attributes["night_blocked"]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Report the actual timer and the independent post-manual night gate."""
+        now = coordinator_module.monotonic()
+        manager = self._coordinator.manual_blocks
+        timer_active = manager.is_active(self._cover_id, now=now)
+        record = manager.blocks.get(self._cover_id)
+        remaining = max(0.0, record.expires_at - now) if timer_active and record else 0.0
+        gate = self._coordinator._night_gates.get(self._cover_id)
+        night_blocked = False
+        if gate is not None:
+            snapshot = self._coordinator._build_snapshot()
+            night_blocked = (gate.night_required and not gate.anchor_reached) or not (
+                coordinator_module._sun_is_above_horizon(snapshot, self._coordinator.config.sun_entity_id)
+            )
+        return {
+            "cover_id": self._cover_id,
+            "timer_active": timer_active,
+            "remaining_seconds": remaining,
+            "night_blocked": night_blocked,
+            "morning_anchor": gate.anchor.isoformat() if gate is not None and gate.anchor is not None else None,
+        }
 
 
 def build_diagnostic_sensor_values(
