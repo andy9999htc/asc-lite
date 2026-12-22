@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from math import isfinite
 from typing import Any
 
 from .state import StateSnapshot
@@ -46,6 +47,17 @@ def evaluate_lux_shading(
     if non_terrace_cover_ids is not None and cover_id not in non_terrace_cover_ids:
         _LOGGER.debug("ASC Lite lux skipped: cover=%s not in non_terrace_cover_ids", cover_id)
         return None
+
+    temp_value = None
+    if temp_entity_id is not None:
+        temp_value = _read_float(snapshot, temp_entity_id)
+        if temp_value is None or not isfinite(temp_value):
+            _LOGGER.debug(
+                "ASC Lite lux skipped: cover=%s temp_entity=%s unavailable or invalid",
+                cover_id,
+                temp_entity_id,
+            )
+            return None
 
     shading_target = int(shading_position)
     is_currently_shaded = current_position is not None and shading_target -2 <= current_position <= shading_target + 2
@@ -96,25 +108,23 @@ def evaluate_lux_shading(
         )
         return None
 
-    if temp_entity_id is not None:
-        temp_value = _read_float(snapshot, temp_entity_id)
-        if temp_value is not None and temp_value < min_temp_c:
-            if is_currently_shaded:
-                return _build_shading_out_decision(
-                    cover_id=cover_id,
-                    current_position=current_position,
-                    restore_position=restore_position,
-                    open_position=open_position,
-                    trigger_message="temp=%s below min_temp_c=%s",
-                    trigger_values=(temp_value, min_temp_c),
-                )
-            _LOGGER.debug(
-                "ASC Lite lux skipped: cover=%s temp=%s below min_temp_c=%s",
-                cover_id,
-                temp_value,
-                min_temp_c,
+    if temp_value is not None and temp_value < min_temp_c:
+        if is_currently_shaded:
+            return _build_shading_out_decision(
+                cover_id=cover_id,
+                current_position=current_position,
+                restore_position=restore_position,
+                open_position=open_position,
+                trigger_message="temp=%s below min_temp_c=%s",
+                trigger_values=(temp_value, min_temp_c),
             )
-            return None
+        _LOGGER.debug(
+            "ASC Lite lux skipped: cover=%s temp=%s below min_temp_c=%s",
+            cover_id,
+            temp_value,
+            min_temp_c,
+        )
+        return None
 
     if lux_value >= enter_lux:
         _LOGGER.debug(

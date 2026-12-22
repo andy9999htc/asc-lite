@@ -25,7 +25,7 @@ test
 | `presence_entity_id` | binary_sensor or sensor | configurable | yes | Treat as `home` and log `presence_missing`. |
 | `presence_home_values` | list[str] | configurable | yes | Defaults: `home`, `on`, `present`. |
 | `presence_away_values` | list[str] | configurable | yes | Defaults: `away`, `off`, `absent`. |
-| `outdoor_temp_entity_id` | sensor | float (degC) | should | Disable temperature gate for shading. |
+| `outdoor_temp_entity_id` | sensor | float (degC) | should | If not configured, disable the temperature gate. If configured but missing or invalid, pause both lux shading transitions until a valid value returns. |
 | `lux_wz_entity_id` | sensor | float lux | should | Disable lux-driven shading for WZ group. |
 | `lux_ez_entity_id` | sensor | float lux | should | Disable lux-driven shading for EZ group. |
 | `auto_enabled_entity_id` | input_boolean | `on`/`off` | yes | Default `on`. |
@@ -96,6 +96,7 @@ Notes:
 | Condition | Behavior | Reason code |
 | --- | --- | --- |
 | Cover unavailable | Skip command, retain queue-free design, log warning | `cover_unavailable` |
+| Configured outdoor temperature missing or invalid | Pause lux shading-in and shading-out; other rules remain active. Resume on the next evaluation with a valid value. | No separate reason code; debug log |
 | Sun source unavailable | Disable astro actions, keep manual/party/window logic active | `astro_source_missing` |
 | Lux sensor stale > 15m | Skip lux transition, keep last stable mode | `lux_stale` |
 | Presence unavailable | Treat as `home` (no forced security close) | `presence_missing` |

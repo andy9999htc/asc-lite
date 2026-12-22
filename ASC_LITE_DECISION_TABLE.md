@@ -24,8 +24,8 @@ Use this order for every evaluation cycle, subject to the explicit manual-block 
 | R-PRES-002 | presence in `{away, off, absent}` | shutter has `presence_managed=true` | matching Astro rule, manual timer and applicable night/day gate | Open even if normal morning open is not configured | `PRESENCE_AWAY_FORCED_OPEN` | 5 |
 | R-ASTRO-001 | current time in sunset window | auto enabled | terrace party hold, cover unavailable, once/day guard, dispatch deduplication | Move to configured close position; clear manual timer only after accepted HA service call without a newer manual intervention | `ASTRO_EVENING_CLOSE` | 4 |
 | R-ASTRO-002 | current time in morning-open window (weekend fixed time if configured, otherwise morning sun window) | auto enabled | presence=home for covers with `presence_managed=true`, terrace party hold, cover unavailable, once/day guard, dispatch deduplication | Move to open position (100); clear manual timer only after accepted HA service call without a newer manual intervention | `ASTRO_MORNING_OPEN` | 4 |
-| R-LUX-001 | lux >= enter threshold | sun in azimuth/elevation range, temp gate pass, shutter is not terrace | manual timer and applicable night/day gate | Move to shading position | `LUX_SHADING_IN` | 6 |
-| R-LUX-002 | lux <= exit threshold while currently shaded | shutter is not terrace | manual timer and applicable night/day gate | Return to day/open profile | `LUX_SHADING_OUT` | 6 |
+| R-LUX-001 | lux >= enter threshold | sun in azimuth/elevation range, temp gate pass, shutter is not terrace | manual timer, applicable night/day gate, configured temperature unavailable or invalid | Move to shading position | `LUX_SHADING_IN` | 6 |
+| R-LUX-002 | lux <= exit threshold, sun outside its range, or temperature below minimum, while currently shaded | shutter is not terrace | manual timer, applicable night/day gate, configured temperature unavailable or invalid | Return to day/open profile | `LUX_SHADING_OUT` | 6 |
 
 ## 2.1) Manual Detection and Timer
 
@@ -78,6 +78,7 @@ Die Shading-Policy wird nicht gruppenbasiert modelliert. Jeder Shutter hat seine
 | configurable per shutter | configurable per shutter | configurable per shutter | configurable per shutter | configurable per shutter | configurable per shutter |
 
 Note:
+- A configured temperature sensor must report a valid finite value for either lux shading transition. Missing, unknown, unavailable or invalid values pause both transitions, without stopping an already dispatched movement. Normal evaluation resumes on the next cycle with a valid reading; other rules remain independent. If no temperature sensor is configured, the temperature gate is disabled.
 - Diese Werte sind Initialwerte aus der FHEM-ASC-Logik und werden in der Pilotphase per Shutter konkretisiert.
 - Gruppenlogik ist im MVP nicht erforderlich und bewusst nicht Teil der Implementierung.
 

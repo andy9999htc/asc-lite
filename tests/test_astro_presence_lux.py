@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from custom_components.asc_lite.engine.astro import evaluate_astro_rule
 from custom_components.asc_lite.engine.presence import evaluate_presence_rule
 from custom_components.asc_lite.engine.shading import evaluate_lux_shading
@@ -465,6 +467,96 @@ def test_astro_morning_open_weekend_fixed_time_allows_for_kids_when_presence_awa
 
     assert decision is not None
     assert decision.rule_id == "R-ASTRO-002"
+
+
+@pytest.mark.parametrize("temperature", [None, "unknown", "unavailable", "", "bad", "nan", "inf", "-inf"])
+@pytest.mark.parametrize(
+    ("lux", "azimuth", "elevation", "position"),
+    [
+        (1200, 140, 28, 100),  # shading in
+        (180, 140, 28, 35),  # shading out by lux
+        (1200, 40, 28, 35),  # shading out by azimuth
+        (1200, 140, -2, 35),  # shading out by elevation
+    ],
+)
+def test_lux_shading_pauses_all_transitions_for_invalid_temperature(
+    temperature, lux, azimuth, elevation, position
+) -> None:
+    snapshot = StateSnapshot(
+        {
+            "sensor.lux_wz": lux,
+            "sun.sun": {"azimuth": azimuth, "elevation": elevation},
+            "sensor.outdoor_temp": temperature,
+        }
+    )
+
+    decision = evaluate_lux_shading(
+        "cover.wohnzimmer",
+        snapshot,
+        lux_entity_id="sensor.lux_wz",
+        sun_entity_id="sun.sun",
+        temp_entity_id="sensor.outdoor_temp",
+        min_temp_c=20,
+        azimuth_min=90,
+        azimuth_max=180,
+        elevation_min=0,
+        elevation_max=65,
+        current_position=position,
+    )
+
+    assert decision is None
+
+
+def test_lux_shading_pauses_when_configured_temperature_entity_is_missing(caplog) -> None:
+    snapshot = StateSnapshot({"sensor.lux_wz": 1200, "sun.sun": {"azimuth": 140, "elevation": 28}})
+
+    with caplog.at_level("DEBUG", logger="custom_components.asc_lite.engine.shading"):
+        decision = evaluate_lux_shading(
+            "cover.wohnzimmer",
+            snapshot,
+            lux_entity_id="sensor.lux_wz",
+            sun_entity_id="sun.sun",
+            temp_entity_id="sensor.outdoor_temp",
+        )
+
+    assert decision is None
+    assert "temp_entity=sensor.outdoor_temp unavailable or invalid" in caplog.text
+
+
+@pytest.mark.parametrize(("lux", "position", "rule_id"), [(1200, 100, "R-LUX-001"), (180, 35, "R-LUX-002")])
+def test_lux_shading_remains_optional_without_configured_temperature(lux, position, rule_id) -> None:
+    snapshot = StateSnapshot({"sensor.lux_wz": lux, "sun.sun": {"azimuth": 140, "elevation": 28}})
+
+    decision = evaluate_lux_shading(
+        "cover.wohnzimmer", snapshot, lux_entity_id="sensor.lux_wz", sun_entity_id="sun.sun", current_position=position
+    )
+
+    assert decision is not None
+    assert decision.rule_id == rule_id
+
+
+@pytest.mark.parametrize(
+    ("temperature", "position", "expected_rule"),
+    [(2, 100, None), (2, 35, "R-LUX-002"), (20, 100, "R-LUX-001")],
+)
+def test_lux_shading_resumes_when_temperature_recovers(temperature, position, expected_rule) -> None:
+    values = {"sensor.lux_wz": 1200, "sun.sun": {"azimuth": 140, "elevation": 28}, "sensor.outdoor_temp": "unavailable"}
+
+    def evaluate():
+        return evaluate_lux_shading(
+            "cover.wohnzimmer",
+            StateSnapshot(values.copy()),
+            lux_entity_id="sensor.lux_wz",
+            sun_entity_id="sun.sun",
+            temp_entity_id="sensor.outdoor_temp",
+            min_temp_c=20,
+            current_position=position,
+        )
+
+    assert evaluate() is None
+    values["sensor.outdoor_temp"] = temperature
+    decision = evaluate()
+    assert (decision.rule_id if decision else None) == expected_rule
 
 
 def test_lux_shading_in_moves_non_terrace_cover_to_shading_position() -> None:

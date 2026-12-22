@@ -173,6 +173,82 @@ def test_presence_away_forced_open_produces_executed_decision(asyncio_run) -> No
     assert result.result == "executed"
 
 
+def test_temperature_outage_pauses_shading_until_sensor_recovers(asyncio_run, monkeypatch) -> None:
+    monkeypatch.setattr("custom_components.asc_lite.coordinator.evaluate_astro_rule", lambda *args, **kwargs: None)
+    states = {
+        "input_boolean.asc_auto_enabled": FakeState("on", {}),
+        "input_boolean.asc_presence_dummy": FakeState("home", {}),
+        "input_boolean.asc_party_mode": FakeState("off", {}),
+        "sensor.outdoor_temp": FakeState("unavailable", {}),
+        "sensor.lux_wz": FakeState("1200", {}),
+        "sun.sun": FakeState("above_horizon", {"elevation": 28, "azimuth": 140}),
+        "cover.rollladen_wohnzimmer": FakeState("open", {"current_position": 100}),
+    }
+    hass = FakeHass(states)
+    coordinator = ASCLiteCoordinator(
+        hass=hass,
+        entry=FakeEntry("entry-temperature"),
+        config=_config(),
+        logger=__import__("logging").getLogger("asc_lite.test"),
+    )
+
+    def living_room_calls():
+        return [call for call in hass.services.calls if call[2].get("entity_id") == "cover.rollladen_wohnzimmer"]
+
+    asyncio_run(coordinator.async_evaluate_once(trigger="unavailable"))
+    assert not living_room_calls()
+    states["sensor.outdoor_temp"] = FakeState("2", {})
+    asyncio_run(coordinator.async_evaluate_once(trigger="cold"))
+    assert not living_room_calls()
+
+    states["sensor.outdoor_temp"] = FakeState("22", {})
+    asyncio_run(coordinator.async_evaluate_once(trigger="warm"))
+    assert living_room_calls()[-1][2]["position"] == 35
+    assert coordinator.last_decisions["cover.rollladen_wohnzimmer"].reason_code == "LUX_SHADING_IN"
+
+    states["cover.rollladen_wohnzimmer"] = FakeState("open", {"current_position": 35})
+    states["sensor.outdoor_temp"] = FakeState("unavailable", {})
+    states["sensor.lux_wz"] = FakeState("180", {})
+    asyncio_run(coordinator.async_evaluate_once(trigger="unavailable_while_shaded"))
+    assert len(living_room_calls()) == 1
+
+    states["sensor.outdoor_temp"] = FakeState("2", {})
+    asyncio_run(coordinator.async_evaluate_once(trigger="cold_again"))
+    assert len(living_room_calls()) == 2
+    assert living_room_calls()[-1][2]["position"] == 100
+    assert coordinator.last_decisions["cover.rollladen_wohnzimmer"].reason_code == "LUX_SHADING_OUT"
+
+
+def test_unavailable_temperature_does_not_block_astro(asyncio_run, monkeypatch) -> None:
+    def astro(cover_id, *args, **kwargs):
+        if cover_id == "cover.rollladen_wohnzimmer":
+            return Decision(rule_id="R-ASTRO-001", reason_code="ASTRO_EVENING_CLOSE", target_position=0)
+        return None
+
+    monkeypatch.setattr("custom_components.asc_lite.coordinator.evaluate_astro_rule", astro)
+    hass = FakeHass(
+        {
+            "input_boolean.asc_auto_enabled": FakeState("on", {}),
+            "input_boolean.asc_presence_dummy": FakeState("home", {}),
+            "input_boolean.asc_party_mode": FakeState("off", {}),
+            "sensor.outdoor_temp": FakeState("unavailable", {}),
+            "sun.sun": FakeState("above_horizon", {"elevation": 28, "azimuth": 140}),
+            "cover.rollladen_wohnzimmer": FakeState("open", {"current_position": 100}),
+        }
+    )
+    coordinator = ASCLiteCoordinator(
+        hass=hass,
+        entry=FakeEntry("entry-temperature-astro"),
+        config=_config(),
+        logger=__import__("logging").getLogger("asc_lite.test"),
+    )
+
+    asyncio_run(coordinator.async_evaluate_once(trigger="astro_with_unavailable_temperature"))
+
+    assert coordinator.last_decisions["cover.rollladen_wohnzimmer"].reason_code == "ASTRO_EVENING_CLOSE"
+    assert any(call[2].get("entity_id") == "cover.rollladen_wohnzimmer" for call in hass.services.calls)
+
+
 def test_coordinator_notifies_registered_listeners(asyncio_run) -> None:
     coordinator = ASCLiteCoordinator(
         hass=FakeHass(

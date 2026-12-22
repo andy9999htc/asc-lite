@@ -11,6 +11,12 @@ ASC-lite is a focused Home Assistant integration that implements the required su
 
 ## Changelog
 
+### v0.6.22
+
+- Paused lux shading-in and shading-out when a configured outdoor temperature sensor is missing or reports an invalid value, preventing unwanted movements during sensor outages.
+- Resumed normal shading evaluation when a valid temperature returns, while preserving operation without a configured temperature sensor and keeping other rules independent.
+- Added debug logging and regression coverage for sensor outages, recovery, and Astro behavior.
+
 ### v0.6.21
 
 - Added event-based manual movement detection for configured covers, with a 60-second expected-movement window for ASC-issued commands and per-cover manual blocking.
@@ -197,6 +203,7 @@ The behavior below describes the current working tree, not necessarily an instal
 - Evening close is allowed from `sun.next_dusk` until `sun.next_dusk + 10 minutes`.
 - Runtime remains backward-compatible with `sun.next_rising` / `sun.next_setting` snapshots.
 - Astro open/close decisions are executed at most once per local day per cover and per astro rule in runtime.
+- When a configured outdoor temperature sensor is missing or has an invalid value (including `unknown`, `unavailable`, NaN or infinity), both lux shading-in and shading-out are paused. An already dispatched movement is not stopped. When a valid reading returns, shading is evaluated normally at the next cycle, without an additional delay; other rules remain independent. If no outdoor temperature sensor is configured, shading runs without a temperature gate.
 - Functional blockers include:
   - Presence blocker for covers with `presence_managed=true` in morning open (`presence=home` blocks `R-ASTRO-002`).
   - Party precedence behavior for terrace shutters (handled by `R-PARTY-001` before astro).
